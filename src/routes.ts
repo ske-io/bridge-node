@@ -9,13 +9,14 @@
  * - `GET`/`HEAD /__ske/health` is the readiness route the platform probes
  *   before it sends traffic. It is the one route outside traffic may reach.
  * - `POST /__ske/queue` runs delivered jobs and reports one outcome per
- *   message (see the queue runner). It answers only requests carrying the
- *   platform's internal header.
+ *   message (see the queue runner). It answers only the platform's own
+ *   requests (see isInternal).
  *
  * Anything else under the prefix is answered 404. The platform runs commands
  * and the scheduler as processes, so neither has a route.
  */
 
+import { env } from './env.js';
 import { bridgeLog, exceptionRecord } from './logging.js';
 import { safeEqual } from './maintenance.js';
 import { runBatch, type QueueOptions, type QueueRecord } from './queue/runner.js';
@@ -24,6 +25,7 @@ export const PREFIX = '/__ske/';
 export const HEALTH_PATH = '/__ske/health';
 export const QUEUE_PATH = '/__ske/queue';
 export const INTERNAL_HEADER = 'x-ske-internal';
+export const INTERNAL_TOKEN_HEADER = 'x-ske-internal-token';
 
 export interface Reply {
   readonly status: number;
@@ -38,21 +40,32 @@ export function isInternalPath(path: string): boolean {
 }
 
 /**
- * Whether a request carries the header only the platform's own requests do.
+ * Whether a request is the platform's own: it carries the internal header
+ * and the token the container's entry process put in `SKE_INTERNAL_TOKEN`.
  *
- * The container's entry process strips this header from every request that
- * arrives from outside and refuses outside requests for `/__ske/*`, so this
- * is the second of two locks. It exists because the first lives in another
- * process: if the application is ever fronted by something else, this holds.
+ * The entry process strips both headers from every request that arrives from
+ * outside and refuses outside requests for `/__ske/*`, so this is the second
+ * of two locks. It exists because the first lives in another process: if the
+ * application is ever fronted by something else, this holds. The header's
+ * value is public, so on its own it would let anyone in wherever the app runs
+ * with the platform's variables copied; the token is made fresh for each
+ * container and known only to it and the app.
+ *
+ * With no token in the environment no request is the platform's. The token
+ * is read for each request rather than once, so it is whatever the process
+ * environment holds now.
  */
-export function isInternal(value: string | undefined): boolean {
-  return value !== undefined && safeEqual(value, 'true');
+export function isInternal(header: (name: string) => string | undefined): boolean {
+  const expected = env('SKE_INTERNAL_TOKEN');
+  const marker = header(INTERNAL_HEADER);
+  const token = header(INTERNAL_TOKEN_HEADER);
+  return expected !== undefined && marker !== undefined && token !== undefined && safeEqual(marker, 'true') && safeEqual(token, expected);
 }
 
 export async function answerInternal(
   method: string,
   path: string,
-  internal: string | undefined,
+  internal: boolean,
   readBody: () => Promise<Buffer>,
 ): Promise<Reply> {
   if (path === HEALTH_PATH) {
@@ -62,9 +75,9 @@ export async function answerInternal(
     return { status: 200, body: { status: 'ok' } };
   }
 
-  // A missing or wrong header is answered as though the route did not
-  // exist, as the platform answers it: a caller learns nothing about it.
-  if (!isInternal(internal)) {
+  // A request that is not the platform's is answered as though the route did
+  // not exist, as the platform answers it: a caller learns nothing about it.
+  if (!internal) {
     return NOT_FOUND;
   }
 

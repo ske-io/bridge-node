@@ -17,7 +17,7 @@ import { test } from 'node:test';
 
 import { defineJob } from '@ske-io/bridge';
 
-import { batch, captureStderr, FIXTURES, INTERNAL, PLATFORM, record, records, useEnv } from './helpers.ts';
+import { batch, captureStderr, FIXTURES, INTERNAL, INTERNAL_HEADERS, PLATFORM, record, records, useEnv } from './helpers.ts';
 
 export interface AppOptions {
   maintenancePage?: string;
@@ -112,9 +112,11 @@ export function conformance(name: string, makeApp: MakeApp): void {
 
     assert.equal((await fetch(`${url}/__ske/health`)).status, 200, 'readiness keeps working');
 
-    const marked = await fetch(`${url}/whoami`, { headers: { ...AUTH, 'x-ske-internal': 'true' } });
+    const marked = await fetch(`${url}/whoami`, { headers: { ...AUTH, ...INTERNAL_HEADERS } });
     assert.equal(marked.status, 200, 'the verified internal marker bypasses');
-    assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, 'x-ske-internal': 'yes' } })).status, 503);
+    assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, ...INTERNAL_HEADERS, 'x-ske-internal': 'yes' } })).status, 503);
+    assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, 'x-ske-internal': 'true' } })).status, 503, 'the marker alone is not enough');
+    assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, ...INTERNAL_HEADERS, 'x-ske-internal-token': 'wrong' } })).status, 503);
 
     assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, 'ske-maintenance-bypass': 'token-1' } })).status, 200);
     assert.equal((await fetch(`${url}/whoami`, { headers: { ...AUTH, 'ske-maintenance-bypass': 'token-2' } })).status, 503);
