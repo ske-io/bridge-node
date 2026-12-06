@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { client, withBridge } from '@ske-io/bridge/http';
 
-import { PLATFORM, serve, useEnv } from './helpers.ts';
+import { INTERNAL_HEADERS, PLATFORM, serve, useEnv } from './helpers.ts';
 
 const app = withBridgeApp();
 
@@ -57,7 +57,7 @@ test('the queue route answers 404 without the exact internal marker', async () =
   for (const marker of [undefined, '', 'false', 'TRUE', 'true, true', '1']) {
     const response = await fetch(`${url}/__ske/queue`, {
       method: 'POST',
-      headers: marker === undefined ? {} : { 'x-ske-internal': marker },
+      headers: marker === undefined ? { 'x-ske-internal-token': INTERNAL_HEADERS['x-ske-internal-token'] } : { ...INTERNAL_HEADERS, 'x-ske-internal': marker },
       body: '{}',
     });
     assert.equal(response.status, 404, String(marker));
@@ -68,7 +68,7 @@ test('unknown internal paths answer 404, even with the marker, and never reach t
   useEnv(PLATFORM);
   const url = await serve(app());
   for (const path of ['/__ske/cli', '/__ske/scheduler', '/__ske/', '/__ske/health/x']) {
-    const response = await fetch(`${url}${path}`, { method: 'POST', headers: { 'x-ske-internal': 'true' } });
+    const response = await fetch(`${url}${path}`, { method: 'POST', headers: INTERNAL_HEADERS });
     assert.equal(response.status, 404, path);
     assert.deepEqual(await response.json(), { error: 'not found' });
   }
@@ -77,7 +77,7 @@ test('unknown internal paths answer 404, even with the marker, and never reach t
 test('an unreadable batch answers 400 so the platform delivers it again', async () => {
   useEnv(PLATFORM);
   const url = await serve(app());
-  const response = await fetch(`${url}/__ske/queue`, { method: 'POST', headers: { 'x-ske-internal': 'true' }, body: 'not json' });
+  const response = await fetch(`${url}/__ske/queue`, { method: 'POST', headers: INTERNAL_HEADERS, body: 'not json' });
   assert.equal(response.status, 400);
 });
 

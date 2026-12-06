@@ -107,7 +107,7 @@ Options, for every integration: `maintenancePage`, a file or a function renderin
 Requests for `/__ske/*` are answered by the bridge and never reach your app:
 
 - `GET /__ske/health` answers `200 {"status":"ok"}`. It is the readiness check the platform probes before it sends traffic to a new instance, and it is the one route here that outside traffic may reach, so a load balancer can use it too.
-- `POST /__ske/queue` runs the jobs the platform delivers (see [Jobs](#jobs)). It answers only requests that carry the platform's internal header, which the platform strips from every outside request; anything else gets 404.
+- `POST /__ske/queue` runs the jobs the platform delivers (see [Jobs](#jobs)). It answers only the platform's own requests, which carry `X-Ske-Internal: true` and `X-Ske-Internal-Token` set to the `SKE_INTERNAL_TOKEN` the platform gives your app's process, a token made fresh for each container. The platform strips both headers from every outside request; anything else gets 404, and so does every request when `SKE_INTERNAL_TOKEN` is unset.
 
 Commands and scheduled runs are processes the platform starts in the container; neither has a route.
 
@@ -132,7 +132,7 @@ bridge(app, { maintenancePage: 'resources/maintenance.html' });
 bridge(app, { maintenancePage: (req) => renderMaintenancePage(req) });
 ```
 
-The readiness check, queued jobs and commands keep working, and so do requests the platform sends with its internal header, such as warmup requests. Visitors from the environment's access list are let in too: the platform marks their requests with a header carrying a token only it and your app know. Scheduled tasks are skipped, except those marked to run anyway (see [Schedule](#schedule)).
+The readiness check, queued jobs and commands keep working, and so do requests the platform sends with its internal headers and token, such as warmup requests. Visitors from the environment's access list are let in too: the platform marks their requests with a header carrying a token only it and your app know. Scheduled tasks are skipped, except those marked to run anyway (see [Schedule](#schedule)).
 
 Set `MAINTENANCE_MODE_SECRET` to look at the site while it's down: visiting `https://your-site/<secret>` sets a cookie and redirects to `/`, and that browser is let in for 12 hours. The cookie, `ske_maintenance`, is HTTP-only, `SameSite=Lax`, `Secure` over HTTPS, and signed with the secret, so changing the secret ends every one handed out. Maintenance responses are not cached.
 

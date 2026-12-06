@@ -20,7 +20,7 @@ import { onPlatform } from './env.js';
 import { forwardedClient, rememberClient, type Client } from './forwarded.js';
 import { useStructuredLogs, withRequestId } from './logging.js';
 import { BYPASS_HEADER, checkMaintenance, maintenancePage, type MaintenancePage } from './maintenance.js';
-import { answerInternal, INTERNAL_HEADER, isInternal, isInternalPath } from './routes.js';
+import { answerInternal, isInternal, isInternalPath } from './routes.js';
 
 export interface BridgeOptions {
   /**
@@ -77,8 +77,10 @@ export async function handleRequest<T>(
     const path = pathOf(request.url);
     const head = request.method === 'HEAD';
 
+    const internal = isInternal((name) => request.header(name));
+
     if (isInternalPath(path)) {
-      const reply = await answerInternal(request.method, path, request.header(INTERNAL_HEADER), () => request.readBody());
+      const reply = await answerInternal(request.method, path, internal, () => request.readBody());
       const body = Buffer.from(JSON.stringify(reply.body));
       return {
         status: reply.status,
@@ -91,7 +93,7 @@ export async function handleRequest<T>(
       path,
       cookie: request.header('cookie'),
       secure: client.protocol === 'https',
-      internal: isInternal(request.header(INTERNAL_HEADER)),
+      internal,
       bypassToken: request.header(BYPASS_HEADER),
     });
 

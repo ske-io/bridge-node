@@ -12,12 +12,16 @@ export const FIXTURES = fileURLToPath(new URL('../../test/fixtures/', import.met
 /** The fixtures compiled from TypeScript (the Nest apps). */
 export const BUILT_FIXTURES = fileURLToPath(new URL('./fixtures/', import.meta.url));
 
+/** The token the container's entry process hands the app for its own requests. */
+export const INTERNAL_TOKEN = 'test-internal-token-0123456789abcdef';
+
 /** The variables the platform sets on every function. */
-export const PLATFORM = { SKE_PROJECT_TYPE: 'node', SKE_ENVIRONMENT: 'production' };
+export const PLATFORM = { SKE_PROJECT_TYPE: 'node', SKE_ENVIRONMENT: 'production', SKE_INTERNAL_TOKEN: INTERNAL_TOKEN };
 
 const PLATFORM_KEYS = [
   'SKE_PROJECT_TYPE',
   'SKE_ENVIRONMENT',
+  'SKE_INTERNAL_TOKEN',
   'MAINTENANCE_MODE',
   'MAINTENANCE_MODE_SECRET',
   'SKE_MAINTENANCE_BYPASS_TOKEN',
@@ -68,7 +72,10 @@ export function record(messageId: string, job: string, payload: unknown, attempt
   return { message_id: messageId, body: JSON.stringify({ job, payload, id }), queue: 'default', ...(attempts === undefined ? {} : { attempts }) };
 }
 
-export const INTERNAL = { 'x-ske-internal': 'true', 'content-type': 'application/json' };
+/** The headers the platform sends on its own requests, with PLATFORM's token. */
+export const INTERNAL_HEADERS = { 'x-ske-internal': 'true', 'x-ske-internal-token': INTERNAL_TOKEN };
+
+export const INTERNAL = { ...INTERNAL_HEADERS, 'content-type': 'application/json' };
 
 /** Captures what is written to stderr while `fn` runs, as lines. */
 export async function captureStderr(fn: () => unknown): Promise<string[]> {
