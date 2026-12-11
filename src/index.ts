@@ -5,14 +5,14 @@
  * `/http`, `/nest`) answer the platform's internal routes inside the
  * application, apply maintenance mode, trust the one proxy hop in front of
  * the app and write logs as the platform reads them. This module holds what
- * every app shares: jobs, scheduled tasks, the logger and the mail
- * transport.
+ * every app shares: jobs, scheduled tasks, the logger, the mail
+ * transport, the cache key prefix and the app secret.
  *
  * Everything is inert off the platform, so the package is safe to install
  * unconditionally.
  */
 
-export { env, onPlatform } from './env.js';
+export { appSecret, cachePrefix, env, onPlatform } from './env.js';
 export { client, type Client } from './forwarded.js';
 export { createLogger, logger, withRequestId, type Logger, type LogContext } from './logging.js';
 export { mailTransport, type SmtpOptions } from './mail.js';
