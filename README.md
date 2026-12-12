@@ -177,6 +177,45 @@ const transport = nodemailer.createTransport(
 
 On the platform with the SMTP mailer it returns `{ host, port, secure: false, ignoreTLS: true }`, with no login, in place of your own settings: the service is attached to keep mail from going out, and your real server would let it out. With `MAIL_ENCRYPTION` set (`tls` or `ssl`), TLS and the `MAIL_USERNAME`/`MAIL_PASSWORD` login are kept. Without the service, and off the platform, it returns the options you passed, or `undefined` without any. Mail your app sends through a provider's API is left to your app.
 
+## Cache keys
+
+A preview or a clone of an environment reaches the same cache store as the environment it was copied from. The platform sets `SKE_CACHE_PREFIX` there (`<environment>:cache:`) so its keys stay apart from the source's, and `cachePrefix()` returns it, or `''` when the platform sets none: on an environment that is not a preview or a clone, and off the platform. Put it in front of every cache key your app writes. An app that doesn't reads and writes the same cache keys as the environment it was copied from.
+
+```js
+import Redis from 'ioredis';
+import { createKeyv } from '@keyv/redis';
+import { createClient } from 'redis';
+import { cachePrefix } from '@ske-io/bridge';
+
+// ioredis: a client of its own for the cache, since keyPrefix applies to every key the client touches
+const cacheRedis = new Redis(process.env.REDIS_URL, { keyPrefix: cachePrefix() });
+
+// Keyv (and cache-manager on Keyv): the namespace, without the trailing `:` (Keyv adds its own separator)
+const cache = createKeyv(process.env.REDIS_URL, { namespace: cachePrefix().replace(/:$/, '') || undefined });
+
+// node-redis: add it to each key
+const client = await createClient({ url: process.env.REDIS_URL }).connect();
+await client.set(`${cachePrefix()}user:42`, value);
+```
+
+ioredis's `keyPrefix` does not apply to the patterns given to `KEYS` and `SCAN`; add the prefix to those yourself. Without a prefix, Keyv gets no namespace and keeps its keys unprefixed.
+
+## App secret
+
+`appSecret()` returns `APP_SECRET`, the secret to sign sessions, cookies and tokens with. The platform sets a random one (base64) in every new environment, and keeps the value when you set it yourself. Every preview and clone gets a fresh one, so sessions and tokens signed in the environment it was copied from are not valid there. Other secrets you set by hand are copied as they are.
+
+```js
+import session from 'express-session';
+import { appSecret } from '@ske-io/bridge';
+
+const secret = appSecret();
+if (secret === undefined) throw new Error('APP_SECRET is not set');
+
+app.use(session({ secret, resave: false, saveUninitialized: false }));
+```
+
+Off the platform it returns `APP_SECRET` from your environment, or `undefined` when it is unset; refuse to start without one, as above, and set `APP_SECRET` for local development.
+
 ## Jobs
 
 ```js
