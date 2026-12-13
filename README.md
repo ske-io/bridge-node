@@ -216,6 +216,37 @@ app.use(session({ secret, resave: false, saveUninitialized: false }));
 
 Off the platform it returns `APP_SECRET` from your environment, or `undefined` when it is unset; refuse to start without one, as above, and set `APP_SECRET` for local development.
 
+## Database
+
+The platform sets `DATABASE_URL` for the environment's database. When that database is reached through a transaction pooler, it also sets `SKE_DATABASE_PREPARED_STATEMENTS=false`: the pooler runs each transaction on any of its server connections, so a statement prepared under a name on one connection is missing on the next, and queries fail with "prepared statement does not exist" or "already exists". Each driver has its own setting for this, and the bridge gives it when the variable is `false` (or `0`, `off`, `no`) and changes nothing otherwise:
+
+| Driver | Setting |
+|---|---|
+| node-postgres (`pg`) and libraries on it | None: it names no statement unless a query gives a `name` (Drizzle: `.prepare(name)`); leave the name out |
+| Prisma 7 with `@prisma/adapter-pg` | None: the adapter goes through node-postgres; don't give it a `statementNameGenerator` |
+| Prisma 6 and earlier (its own query engine) | `datasourceUrl: prismaDatabaseUrl()`, which adds `pgbouncer=true` to the URL |
+| postgres.js, and Drizzle on postgres.js | `prepare: databasePreparedStatements()` |
+
+```js
+import { PrismaClient } from '@prisma/client';
+import postgres from 'postgres';
+import { databasePreparedStatements, prismaDatabaseUrl } from '@ske-io/bridge';
+
+// Prisma 6
+const prisma = new PrismaClient({ datasourceUrl: prismaDatabaseUrl() });
+
+// postgres.js, and Drizzle on it: drizzle(sql)
+const sql = postgres(process.env.DATABASE_URL, { prepare: databasePreparedStatements() });
+```
+
+`databasePreparedStatements()` is `false` when the platform turned named prepared statements off, `true` otherwise. `prismaDatabaseUrl(url = process.env.DATABASE_URL)` returns the URL with `pgbouncer=true` added then (unless it already sets `pgbouncer`). It also puts the certificate check in Prisma's terms: when the database's certificate is signed by a private authority, the platform's URL names the authority's file with `sslmode=verify-full&sslrootcert=<file>`, which Prisma's engine doesn't read, so it would connect without checking the certificate. The helper turns that into `sslmode=require&sslcert=<file>&sslaccept=strict`. Any other URL is returned unchanged, including `verify-full` without `sslrootcert` and a URL with an `sslcert` of your own; with those Prisma's engine checks no certificate. node-postgres, Prisma 7's adapter and postgres.js read `sslrootcert` themselves. Put the setting only on the driver it belongs to: other drivers send an unknown URL setting to the server, which refuses the connection, so the platform leaves `DATABASE_URL` as it is.
+
+Prisma 6's CLI (`prisma migrate deploy`, `prisma db push`) reads `env("DATABASE_URL")` from the schema, not your client's `datasourceUrl`, so it misses both settings. `ske-bridge prisma-url` prints the helper's URL; run the CLI with it, for example as the environment's deploy hook:
+
+```sh
+DATABASE_URL="$(npx ske-bridge prisma-url)" npx prisma migrate deploy
+```
+
 ## Jobs
 
 ```js
@@ -347,7 +378,7 @@ On the platform `SkeModule` keeps Nest's scheduler from running timers in your a
 
 ## Commands
 
-Commands from the CLI or the console (`node dist/migrate.js`, `npx prisma migrate deploy`) run as plain processes in the container; they need nothing from the bridge.
+Commands from the CLI or the console (`node dist/migrate.js`, `npx prisma migrate deploy`) run as plain processes in the container; they need nothing from the bridge, except that Prisma 6's CLI takes its URL from `ske-bridge prisma-url` (see [Database](#database)).
 
 ## Environment
 
