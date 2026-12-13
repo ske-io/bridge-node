@@ -239,7 +239,7 @@ const prisma = new PrismaClient({ datasourceUrl: prismaDatabaseUrl() });
 const sql = postgres(process.env.DATABASE_URL, { prepare: databasePreparedStatements() });
 ```
 
-`databasePreparedStatements()` is `false` when the platform turned named prepared statements off, `true` otherwise. `prismaDatabaseUrl(url = process.env.DATABASE_URL)` returns the URL with `pgbouncer=true` added then, and unchanged otherwise or when it already sets `pgbouncer`. Put the setting only on the driver it belongs to: other drivers send an unknown URL setting to the server, which refuses the connection, so the platform leaves `DATABASE_URL` as it is.
+`databasePreparedStatements()` is `false` when the platform turned named prepared statements off, `true` otherwise. `prismaDatabaseUrl(url = process.env.DATABASE_URL)` returns the URL with `pgbouncer=true` added then (unless it already sets `pgbouncer`). It also puts the certificate check in Prisma's terms: when the database's certificate is signed by a private authority, the platform's URL names the authority's file with `sslmode=verify-full&sslrootcert=<file>`, which Prisma's engine doesn't read, so it would connect without checking the certificate. The helper turns that into `sslmode=require&sslcert=<file>&sslaccept=strict`. Any other URL is returned unchanged. node-postgres, Prisma 7's adapter and postgres.js read `sslrootcert` themselves. Put the setting only on the driver it belongs to: other drivers send an unknown URL setting to the server, which refuses the connection, so the platform leaves `DATABASE_URL` as it is.
 
 ## Jobs
 
