@@ -6,12 +6,14 @@
  * application, apply maintenance mode, trust the one proxy hop in front of
  * the app and write logs as the platform reads them. This module holds what
  * every app shares: jobs, scheduled tasks, the logger, the mail
- * transport, the cache key prefix and the app secret.
+ * transport, the cache key prefix, the app secret and the database drivers'
+ * prepared statement settings.
  *
  * Everything is inert off the platform, so the package is safe to install
  * unconditionally.
  */
 
+export { databasePreparedStatements, prismaDatabaseUrl } from './database.js';
 export { appSecret, cachePrefix, env, onPlatform } from './env.js';
 export { client, type Client } from './forwarded.js';
 export { createLogger, logger, withRequestId, type Logger, type LogContext } from './logging.js';
