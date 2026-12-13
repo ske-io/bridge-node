@@ -32,18 +32,22 @@ export function databasePreparedStatements(): boolean {
  * - `pgbouncer=true` added when databasePreparedStatements() is false, so
  *   the engine stops naming its statements (kept when the URL sets
  *   `pgbouncer`).
- * - A certificate check in libpq's terms (`sslmode=verify-full` or
- *   `verify-ca` with `sslrootcert=<file>`, which the platform writes for a
- *   database whose certificate a private authority signs) in the engine's:
+ * - The certificate check the platform writes for a database whose
+ *   certificate a private authority signs, `sslmode=verify-full` with
+ *   `sslrootcert=<file>`, in the engine's terms:
  *   `sslmode=require&sslcert=<file>&sslaccept=strict`. The engine ignores
  *   `sslrootcert`, and would connect without checking the certificate.
  *
- * Otherwise the URL is returned unchanged.
+ * Any other URL is returned unchanged, including `verify-full` without
+ * `sslrootcert`, or with an `sslcert` of the application's own: with those
+ * the engine checks no certificate.
  *
  *     const prisma = new PrismaClient({ datasourceUrl: prismaDatabaseUrl() });
  *
- * These settings are Prisma's own: another driver would send them to the
- * server, which refuses them.
+ * Prisma's CLI (`prisma migrate deploy`) reads the schema's
+ * `env("DATABASE_URL")`, so run it with the URL `ske-bridge prisma-url`
+ * prints. These settings are Prisma's own: another driver would send them
+ * to the server, which refuses them.
  */
 export function prismaDatabaseUrl(url: string | undefined = env('DATABASE_URL')): string | undefined {
   if (url === undefined || url === '') {
@@ -51,29 +55,33 @@ export function prismaDatabaseUrl(url: string | undefined = env('DATABASE_URL'))
   }
 
   const hash = url.indexOf('#');
-  const rest = hash === -1 ? url : url.slice(0, hash);
+  const withoutFragment = hash === -1 ? url : url.slice(0, hash);
   const fragment = hash === -1 ? '' : url.slice(hash);
-  const question = rest.indexOf('?');
-  const base = question === -1 ? rest : rest.slice(0, question);
+  const question = withoutFragment.indexOf('?');
+  const base = question === -1 ? withoutFragment : withoutFragment.slice(0, question);
   // Each setting as written, so the ones left alone keep their encoding.
-  const params = question === -1 ? [] : rest.slice(question + 1).split('&').filter((param) => param !== '');
+  const settings = question === -1 ? [] : withoutFragment.slice(question + 1).split('&').filter((setting) => setting !== '');
   const value = (key: string): string | undefined => {
-    const param = params.find((p) => settingName(p) === key);
-    return param === undefined ? undefined : param.slice(param.indexOf('=') + 1);
+    const setting = settings.find((s) => settingName(s) === key);
+    return setting === undefined ? undefined : setting.slice(setting.indexOf('=') + 1);
   };
-  const without = (...keys: string[]) => params.filter((p) => !keys.includes(settingName(p)));
 
-  let changed = params;
+  let prismaSettings = settings;
   const rootCert = value('sslrootcert');
-  const mode = value('sslmode');
-  if (rootCert !== undefined && (mode === 'verify-full' || mode === 'verify-ca') && value('sslcert') === undefined) {
-    changed = [...without('sslmode', 'sslrootcert', 'sslaccept'), 'sslmode=require', `sslcert=${rootCert}`, 'sslaccept=strict'];
+  if (rootCert !== undefined && value('sslmode') === 'verify-full' && value('sslcert') === undefined) {
+    const libpqOnly = ['sslmode', 'sslrootcert', 'sslaccept'];
+    prismaSettings = [
+      ...settings.filter((s) => !libpqOnly.includes(settingName(s))),
+      'sslmode=require',
+      `sslcert=${rootCert}`,
+      'sslaccept=strict',
+    ];
   }
   if (!databasePreparedStatements() && value('pgbouncer') === undefined) {
-    changed = [...changed, 'pgbouncer=true'];
+    prismaSettings = [...prismaSettings, 'pgbouncer=true'];
   }
 
-  return changed === params ? url : `${base}?${changed.join('&')}${fragment}`;
+  return prismaSettings === settings ? url : `${base}?${prismaSettings.join('&')}${fragment}`;
 }
 
 /** The name of one `name=value` setting of a URL's query. */

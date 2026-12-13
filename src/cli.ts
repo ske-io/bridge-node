@@ -14,6 +14,12 @@
  * `dist/app.module.js#AppModule`): the command creates an application
  * context from it, with no HTTP server, and runs the `@Cron` methods
  * SkeModule finds as well as the schedule() tasks.
+ *
+ * `ske-bridge prisma-url`: prints prismaDatabaseUrl(), for Prisma's CLI,
+ * which reads the schema's `env("DATABASE_URL")` rather than the client's
+ * `datasourceUrl`:
+ *
+ *     DATABASE_URL="$(ske-bridge prisma-url)" prisma migrate deploy
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -21,6 +27,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { prismaDatabaseUrl } from './database.js';
 import { onPlatform } from './env.js';
 import { bridgeLog, exceptionRecord, useStructuredLogs } from './logging.js';
 import { settleLocalJobs, startLocalJobs } from './queue/jobs.js';
@@ -29,11 +36,14 @@ import { scheduledMinute, tick } from './schedule/tick.js';
 import { state, type ScheduledTask } from './state.js';
 
 const USAGE = `Usage: ske-bridge schedule [entry]
+       ske-bridge prisma-url
 
-Runs the scheduled tasks due this minute, then exits.
+schedule     Runs the scheduled tasks due this minute, then exits.
+  entry      The module that defines the schedule. Defaults to "ske.schedule"
+             in package.json, else dist/app.module.js for a NestJS app.
 
-  entry   The module that defines the schedule. Defaults to "ske.schedule" in
-          package.json, else dist/app.module.js for a NestJS app.`;
+prisma-url   Prints DATABASE_URL as Prisma 6's engine needs it, for its CLI:
+             DATABASE_URL="$(ske-bridge prisma-url)" prisma migrate deploy`;
 
 const NEST_ENTRY = 'dist/app.module.js';
 
@@ -44,6 +54,15 @@ async function main(args: string[]): Promise<number> {
   const [command, ...rest] = args;
   if (command === '--help' || command === '-h' || command === 'help') {
     process.stdout.write(USAGE + '\n');
+    return 0;
+  }
+  if (command === 'prisma-url' && rest.length === 0) {
+    const url = prismaDatabaseUrl();
+    if (url === undefined) {
+      process.stderr.write('ske-bridge: DATABASE_URL is not set\n');
+      return 1;
+    }
+    process.stdout.write(url + '\n');
     return 0;
   }
   if (command !== 'schedule' || rest.length > 1) {
