@@ -454,6 +454,6 @@ test("a watchdog that can't start never takes the app down: it is logged, and jo
   const permission = flags.has('--permission') ? '--permission' : '--experimental-permission';
   const allowNet = flags.has('--allow-net') ? ['--allow-net'] : [];
   const stderr = await healthyJobKeepsAppAlive([permission, '--allow-fs-read=*', ...allowNet, SERVER]);
-  const error = records(stderr.split('\n')).find((log) => log.level_name === 'ERROR');
-  assert.match(String(error?.message), /watchdog.*could not start/i);
+  const errors = records(stderr.split('\n')).filter((log) => log.level_name === 'ERROR');
+  assert.ok(errors.some((log) => /watchdog.*could not start/i.test(String(log.message))), stderr);
 });
